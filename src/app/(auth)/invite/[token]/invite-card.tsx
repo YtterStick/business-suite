@@ -21,7 +21,7 @@ import { ROLE_LABEL } from "@/lib/rbac";
 interface InviteAcceptanceCardProps {
   token: string;
   organizationName: string;
-  invitedEmail: string;
+  invitedEmail: string | null;
   role: MembershipRole;
   invitedByName: string | null;
   signedInEmail: string | null;
@@ -36,14 +36,17 @@ export function InviteAcceptanceCard({
   signedInEmail,
 }: InviteAcceptanceCardProps) {
   const [name, setName] = React.useState("");
+  const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [confirmPassword, setConfirmPassword] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [googleLoading, setGoogleLoading] = React.useState(false);
   const [isPending, startTransition] = React.useTransition();
 
+  const isOpenLink = invitedEmail === null;
   const emailMatchesSession =
-    signedInEmail !== null && signedInEmail.toLowerCase() === invitedEmail.toLowerCase();
+    signedInEmail !== null &&
+    (isOpenLink || signedInEmail.toLowerCase() === invitedEmail.toLowerCase());
   const isBusy = isPending || googleLoading;
 
   const handleAcceptExisting = () => {
@@ -62,7 +65,12 @@ export function InviteAcceptanceCard({
       return;
     }
     startTransition(async () => {
-      const res = await registerAndAcceptInviteAction({ token, name, password });
+      const res = await registerAndAcceptInviteAction({
+        token,
+        name,
+        ...(isOpenLink ? { email } : {}),
+        password,
+      });
       if (!res.ok) setError(res.error.message);
     });
   };
@@ -82,13 +90,22 @@ export function InviteAcceptanceCard({
           <CardTitle className="text-xl">Join {organizationName}</CardTitle>
           <CardDescription>
             {invitedByName ? `${invitedByName} invited ` : "You were invited "}
-            <span className="font-medium text-foreground">{invitedEmail}</span> as{" "}
-            <Badge variant="secondary">{ROLE_LABEL[role]}</Badge>.
+            {invitedEmail ? (
+              <span className="font-medium text-foreground">{invitedEmail}</span>
+            ) : (
+              "you to join"
+            )}{" "}
+            as <Badge variant="secondary">{ROLE_LABEL[role]}</Badge>.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {emailMatchesSession ? (
             <div className="space-y-3">
+              {isOpenLink && signedInEmail && (
+                <p className="text-center text-xs text-muted-foreground">
+                  Signed in as <span className="font-medium text-foreground">{signedInEmail}</span>
+                </p>
+              )}
               <Button onClick={handleAcceptExisting} className="w-full" disabled={isBusy}>
                 {isPending && <TactiqSpinner className="size-4" />}
                 Accept &amp; Open {organizationName}
@@ -96,7 +113,7 @@ export function InviteAcceptanceCard({
             </div>
           ) : (
             <div className="space-y-4">
-              {signedInEmail && (
+              {signedInEmail && invitedEmail && (
                 <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
                   You are currently signed in as{" "}
                   <span className="font-medium">{signedInEmail}</span>. This invitation is for{" "}
@@ -122,6 +139,20 @@ export function InviteAcceptanceCard({
                     required
                   />
                 </div>
+                {isOpenLink && (
+                  <div className="space-y-2">
+                    <Label htmlFor="invite-email">Work email</Label>
+                    <Input
+                      id="invite-email"
+                      type="email"
+                      autoComplete="email"
+                      placeholder="you@company.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      required
+                    />
+                  </div>
+                )}
                 <div className="space-y-2">
                   <Label htmlFor="invite-password">Create password</Label>
                   <PasswordInput
@@ -151,7 +182,9 @@ export function InviteAcceptanceCard({
                   Create Account &amp; Join
                 </Button>
                 <p className="text-center text-xs text-muted-foreground">
-                  Already have an account for {invitedEmail}?{" "}
+                  {invitedEmail
+                    ? `Already have an account for ${invitedEmail}? `
+                    : "Already have a Tactiq account? "}
                   <Link href="/login" className="font-medium text-primary hover:underline">
                     Sign in first
                   </Link>

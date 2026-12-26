@@ -769,39 +769,32 @@ function MyWorkHubCard({
 
   const overdueItems = React.useMemo(() => {
     const t = tasks
-      .filter(
-        (x): x is typeof x & { dueDate: string } =>
-          x.status !== "DONE" && x.dueDate !== null && x.dueDate < todayIso,
-      )
+      .filter((x) => x.status !== "DONE" && x.dueDate !== null && x.dueDate < todayIso)
       .map((x) => ({
         kind: "Task" as const,
         id: x.id,
         title: x.title,
-        meta: `${x.projectName} · Due ${formatDate(x.dueDate, { withYear: true })}`,
+        meta: `${x.projectName} · Due ${formatDate(x.dueDate!, { withYear: true })}`,
         badge: x.priority,
         href: `/${orgSlug}/projects/tasks?taskId=${x.id}`,
       }));
     const i = issues
-      .filter(
-        (x): x is typeof x & { dueDate: string } => x.dueDate !== null && x.dueDate < todayIso,
-      )
+      .filter((x) => x.dueDate !== null && x.dueDate < todayIso)
       .map((x) => ({
         kind: "Issue" as const,
         id: x.id,
         title: x.title,
-        meta: `${x.projectName} · Due ${formatDate(x.dueDate, { withYear: true })}`,
+        meta: `${x.projectName} · Due ${formatDate(x.dueDate!, { withYear: true })}`,
         badge: x.severity,
         href: `/${orgSlug}/projects/issues`,
       }));
     const p = phases
-      .filter(
-        (x): x is typeof x & { dueDate: string } => x.dueDate !== null && x.dueDate < todayIso,
-      )
+      .filter((x) => x.dueDate !== null && x.dueDate < todayIso)
       .map((x) => ({
         kind: "Phase" as const,
         id: x.id,
         title: x.name,
-        meta: `${x.projectName} · Due ${formatDate(x.dueDate, { withYear: true })}`,
+        meta: `${x.projectName} · Due ${formatDate(x.dueDate!, { withYear: true })}`,
         badge: x.status.replace("_", " "),
         href: `/${orgSlug}/projects/${x.projectId}`,
       }));

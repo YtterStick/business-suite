@@ -7,10 +7,12 @@ import {
   ArrowUp,
   ArrowUpDown,
   Building2,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Columns3,
+  Copy,
   Crown,
   Download,
   Eye,
@@ -101,6 +103,7 @@ import {
 } from "@/modules/org/components/users-views-modals";
 import {
   createTeamGroupAction,
+  regenerateInvitationLinkAction,
   removeMemberAction,
   revokeInvitationAction,
   setMembersActiveAction,
@@ -401,7 +404,7 @@ export function UsersPanel({
       if (inv.userType !== targetUserType) return false;
       if (!q) return true;
       return (
-        inv.email.toLowerCase().includes(q) ||
+        (inv.email ?? "anyone with link").toLowerCase().includes(q) ||
         (ZOHO_ROLE_LABELS[inv.role] ?? "").toLowerCase().includes(q)
       );
     });
@@ -498,6 +501,31 @@ export function UsersPanel({
       const res = await removeMemberAction({ orgSlug, membershipId: member.membershipId });
       if (!res.ok) toast.error(res.error.message);
       else toast.success(`Removed ${member.name} from ${orgName}`);
+    });
+  };
+
+  const [copiedInviteId, setCopiedInviteId] = React.useState<string | null>(null);
+
+  const handleCopyInviteLink = (invitationId: string) => {
+    startTransition(async () => {
+      const res = await regenerateInvitationLinkAction({ orgSlug, invitationId });
+      if (!res.ok) {
+        toast.error(res.error.message);
+        return;
+      }
+      const fullUrl = `${window.location.origin}${res.data.invitePath}`;
+      try {
+        await navigator.clipboard.writeText(fullUrl);
+        setCopiedInviteId(invitationId);
+        toast.success(
+          res.data.email
+            ? `Copied fresh 7-day invite link for ${res.data.email}`
+            : "Copied fresh 7-day shareable invite link",
+        );
+        setTimeout(() => setCopiedInviteId(null), 2000);
+      } catch {
+        toast.success(`New link ready: ${fullUrl}`);
+      }
     });
   };
 
@@ -840,24 +868,38 @@ export function UsersPanel({
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Email ID</TableHead>
+                      <TableHead>Target / Email ID</TableHead>
                       <TableHead>Role</TableHead>
                       <TableHead>Portal Profile</TableHead>
                       <TableHead>Invited By</TableHead>
+                      <TableHead>Expires</TableHead>
                       <TableHead className="text-right">Action</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {pagedInvitations.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
+                        <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
                           No pending {activeTab === "client" ? "client" : "portal"} invitations.
                         </TableCell>
                       </TableRow>
                     ) : (
                       pagedInvitations.map((inv) => (
                         <TableRow key={inv.id}>
-                          <TableCell className="font-medium">{inv.email}</TableCell>
+                          <TableCell className="font-medium">
+                            {inv.email ? (
+                              <span>{inv.email}</span>
+                            ) : (
+                              <div className="flex items-center gap-1.5">
+                                <Badge variant="secondary" className="text-xs">
+                                  Anyone with link
+                                </Badge>
+                                <span className="text-xs text-muted-foreground tabular-nums">
+                                  ({inv.useCount} {inv.useCount === 1 ? "use" : "uses"})
+                                </span>
+                              </div>
+                            )}
+                          </TableCell>
                           <TableCell>
                             <Badge variant="outline">{ZOHO_ROLE_LABELS[inv.role]}</Badge>
                           </TableCell>
@@ -869,16 +911,37 @@ export function UsersPanel({
                           <TableCell className="text-sm text-muted-foreground">
                             {inv.invitedByName ?? "Administrator"}
                           </TableCell>
+                          <TableCell className="text-xs text-muted-foreground">
+                            {formatDate(inv.expiresAt)}
+                          </TableCell>
                           <TableCell className="text-right">
                             {canManage && (
-                              <Button
-                                type="button"
-                                size="icon-xs"
-                                variant="ghost"
-                                onClick={() => handleRevoke(inv.id)}
-                              >
-                                <Trash2 className="size-3.5 text-destructive" />
-                              </Button>
+                              <div className="inline-flex items-center justify-end gap-1">
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  variant="outline"
+                                  onClick={() => handleCopyInviteLink(inv.id)}
+                                  title="Generate & copy fresh 7-day invite link"
+                                >
+                                  {copiedInviteId === inv.id ? (
+                                    <Check className="size-3 text-emerald-600" />
+                                  ) : (
+                                    <Copy className="size-3" />
+                                  )}
+                                  Copy Link
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="icon-xs"
+                                  variant="ghost"
+                                  title="Revoke invitation"
+                                  aria-label="Revoke invitation"
+                                  onClick={() => handleRevoke(inv.id)}
+                                >
+                                  <Trash2 className="size-3.5 text-destructive" />
+                                </Button>
+                              </div>
                             )}
                           </TableCell>
                         </TableRow>

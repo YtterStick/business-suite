@@ -205,19 +205,19 @@ export async function listProjectsWorkspace(ctx: TenantContext): Promise<Project
       isClient
         ? Promise.resolve([])
         : db.company.findMany({
-            where: { organizationId },
-            orderBy: { name: "asc" },
-            take: 100,
-            select: { id: true, name: true },
-          }),
+          where: { organizationId },
+          orderBy: { name: "asc" },
+          take: 100,
+          select: { id: true, name: true },
+        }),
       isClient
         ? Promise.resolve([])
         : db.deal.findMany({
-            where: { organizationId },
-            orderBy: { updatedAt: "desc" },
-            take: 100,
-            select: { id: true, title: true, companyId: true },
-          }),
+          where: { organizationId },
+          orderBy: { updatedAt: "desc" },
+          take: 100,
+          select: { id: true, title: true, companyId: true },
+        }),
       db.task.findMany({
         where: {
           organizationId,
@@ -427,17 +427,17 @@ export async function createProject(
           input.enabledTabs && input.enabledTabs.length > 0
             ? input.enabledTabs
             : [
-                "Dashboard",
-                "Tasks",
-                "Users",
-                "Reports",
-                "Documents",
-                "Phases",
-                "Time Logs",
-                "Bugs",
-                "Feed",
-                "Timesheet",
-              ],
+              "Dashboard",
+              "Tasks",
+              "Users",
+              "Reports",
+              "Documents",
+              "Phases",
+              "Time Logs",
+              "Bugs",
+              "Feed",
+              "Timesheet",
+            ],
         templateName: templateDef?.label ?? (input.customPhases?.length ? "AI Generated" : null),
         tags: (input.tags ?? []).map((t) => t.trim()).filter(Boolean),
       },
@@ -865,10 +865,10 @@ export async function getTasksBoard(
     clientIds
       ? Promise.resolve([])
       : db.timeLog.findMany({
-          where: { organizationId, taskId: { not: null } },
-          orderBy: [{ loggedDate: "desc" }, { createdAt: "desc" }],
-          include: { user: { select: { name: true } } },
-        }),
+        where: { organizationId, taskId: { not: null } },
+        orderBy: [{ loggedDate: "desc" }, { createdAt: "desc" }],
+        include: { user: { select: { name: true } } },
+      }),
     db.comment.findMany({
       where: { organizationId, entityType: "Task" },
       orderBy: { createdAt: "asc" },
@@ -1269,20 +1269,20 @@ async function assertCanReopenTask(
     }),
     existing.project.dealId
       ? db.invoice.findFirst({
-          where: {
-            organizationId,
-            dealId: existing.project.dealId,
-            status: {
-              in: [
-                InvoiceStatus.SENT,
-                InvoiceStatus.PARTIALLY_PAID,
-                InvoiceStatus.PAID,
-                InvoiceStatus.OVERDUE,
-              ],
-            },
+        where: {
+          organizationId,
+          dealId: existing.project.dealId,
+          status: {
+            in: [
+              InvoiceStatus.SENT,
+              InvoiceStatus.PARTIALLY_PAID,
+              InvoiceStatus.PAID,
+              InvoiceStatus.OVERDUE,
+            ],
           },
-          select: { id: true },
-        })
+        },
+        select: { id: true },
+      })
       : Promise.resolve(null),
     db.organization.findUnique({
       where: { id: organizationId },
@@ -1358,10 +1358,10 @@ export async function moveTaskStatus(
 
   const projectTasks = isReopening
     ? await db.task.findMany({
-        where: { organizationId, projectId: existing.projectId },
-        orderBy: [{ position: "asc" }, { createdAt: "asc" }],
-        select: { id: true },
-      })
+      where: { organizationId, projectId: existing.projectId },
+      orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+      select: { id: true },
+    })
     : [];
   const taskSeq = projectTasks.findIndex((t) => t.id === existing.id) + 1;
   const taskKey =
@@ -1488,10 +1488,10 @@ export async function updateTaskDetails(
 
   const projectTasks = isReopening
     ? await db.task.findMany({
-        where: { organizationId, projectId: existing.projectId },
-        orderBy: [{ position: "asc" }, { createdAt: "asc" }],
-        select: { id: true },
-      })
+      where: { organizationId, projectId: existing.projectId },
+      orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+      select: { id: true },
+    })
     : [];
   const taskSeq = projectTasks.findIndex((t) => t.id === existing.id) + 1;
   const taskKey =
@@ -1589,11 +1589,11 @@ export async function archiveClosedTasks(
         isArchived: false,
         ...(cutoff
           ? {
-              OR: [
-                { completedAt: { lt: cutoff } },
-                { completedAt: null, updatedAt: { lt: cutoff } },
-              ],
-            }
+            OR: [
+              { completedAt: { lt: cutoff } },
+              { completedAt: null, updatedAt: { lt: cutoff } },
+            ],
+          }
           : {}),
       },
       data: {
@@ -2118,11 +2118,11 @@ export async function listCollaborationFeed(
         ...(filter?.entityId ? { entityId: filter.entityId } : {}),
         ...(clientIds
           ? {
-              OR: [
-                { entityType: "Workspace" },
-                { entityType: "Project", entityId: { in: Array.from(clientIds) } },
-              ],
-            }
+            OR: [
+              { entityType: "Workspace" },
+              { entityType: "Project", entityId: { in: Array.from(clientIds) } },
+            ],
+          }
           : {}),
       },
       orderBy: { createdAt: "desc" },
@@ -2419,12 +2419,12 @@ export async function getSingleProjectWorkspace(
     isClient
       ? Promise.resolve([])
       : db.membership.findMany({
-          where: { organizationId, isActive: true },
-          orderBy: { user: { name: "asc" } },
-          include: {
-            user: { select: { id: true, name: true, email: true, avatarUrl: true } },
-          },
-        }),
+        where: { organizationId, isActive: true },
+        orderBy: { user: { name: "asc" } },
+        include: {
+          user: { select: { id: true, name: true, email: true, avatarUrl: true } },
+        },
+      }),
     db.projectGroup.findMany({
       where: { organizationId },
       orderBy: { name: "asc" },
@@ -2433,10 +2433,10 @@ export async function getSingleProjectWorkspace(
     isClient
       ? Promise.resolve([])
       : db.company.findMany({
-          where: { organizationId },
-          orderBy: { name: "asc" },
-          select: { id: true, name: true },
-        }),
+        where: { organizationId },
+        orderBy: { name: "asc" },
+        select: { id: true, name: true },
+      }),
     listCollaborationFeed(ctx, { entityType: "Project", entityId: project.id }),
   ]);
 
@@ -2446,11 +2446,11 @@ export async function getSingleProjectWorkspace(
 
   const clientVisibleMilestones = isClient
     ? project.milestones.filter((m) => {
-        const { meta } = extractZohoMeta<PhaseMeta>(m.description);
-        const defaultFlag: "Internal" | "External" =
-          project.company && m.position > 0 ? "External" : "Internal";
-        return (meta.flag ?? defaultFlag) === "External";
-      })
+      const { meta } = extractZohoMeta<PhaseMeta>(m.description);
+      const defaultFlag: "Internal" | "External" =
+        project.company && m.position > 0 ? "External" : "Internal";
+      return (meta.flag ?? defaultFlag) === "External";
+    })
     : project.milestones;
 
   return {
@@ -2482,12 +2482,12 @@ export async function getSingleProjectWorkspace(
       deal:
         !isClient && project.deal
           ? {
-              id: project.deal.id,
-              title: project.deal.title,
-              amount: Number(project.deal.amount),
-              currency: project.deal.currency,
-              status: project.deal.status,
-            }
+            id: project.deal.id,
+            title: project.deal.title,
+            amount: Number(project.deal.amount),
+            currency: project.deal.currency,
+            status: project.deal.status,
+          }
           : null,
     },
     allProjects,
@@ -2535,54 +2535,54 @@ export async function getSingleProjectWorkspace(
     timeLogs: isClient
       ? []
       : project.timeLogs.map((l) => ({
-          id: l.id,
-          projectId: project.id,
-          projectName: project.name,
-          taskTitle: l.task?.title ?? null,
-          userName: l.user?.name ?? "Team Member",
-          hours: Number(l.hours),
-          billable: l.billable,
-          loggedDate: toIsoDate(l.loggedDate),
-          notes: l.notes,
-        })),
+        id: l.id,
+        projectId: project.id,
+        projectName: project.name,
+        taskTitle: l.task?.title ?? null,
+        userName: l.user?.name ?? "Team Member",
+        hours: Number(l.hours),
+        billable: l.billable,
+        loggedDate: toIsoDate(l.loggedDate),
+        notes: l.notes,
+      })),
     invoices: isClient
       ? []
       : (project.deal?.invoices ?? []).map((inv) => ({
-          id: inv.id,
-          invoiceNumber: inv.number,
-          status: inv.status,
-          issueDate: toIsoDate(inv.issueDate),
-          dueDate: toIsoDate(inv.dueDate),
-          total: Number(inv.total),
-          balanceDue: Math.max(0, Number(inv.total) - Number(inv.amountPaid)),
-          currency: inv.currency,
-        })),
+        id: inv.id,
+        invoiceNumber: inv.number,
+        status: inv.status,
+        issueDate: toIsoDate(inv.issueDate),
+        dueDate: toIsoDate(inv.dueDate),
+        total: Number(inv.total),
+        balanceDue: Math.max(0, Number(inv.total) - Number(inv.amountPaid)),
+        currency: inv.currency,
+      })),
     expenses: isClient
       ? []
       : [
-          ...project.expenses.map((e) => ({
-            id: e.id,
-            title: e.title,
-            category: e.category,
-            amount: Number(e.amount),
-            currency: e.currency,
-            billable: e.billable,
-            expenseDate: toIsoDate(e.expenseDate),
-            source: "FINANCE" as const,
-            status: e.status,
-          })),
-          ...project.expenseClaims.map((c) => ({
-            id: c.id,
-            title: c.title,
-            category: c.category,
-            amount: Number(c.amount),
-            currency: c.currency,
-            billable: true,
-            expenseDate: toIsoDate(c.expenseDate),
-            source: "CLAIM" as const,
-            status: c.status,
-          })),
-        ].sort((a, b) => b.expenseDate.localeCompare(a.expenseDate)),
+        ...project.expenses.map((e) => ({
+          id: e.id,
+          title: e.title,
+          category: e.category,
+          amount: Number(e.amount),
+          currency: e.currency,
+          billable: e.billable,
+          expenseDate: toIsoDate(e.expenseDate),
+          source: "FINANCE" as const,
+          status: e.status,
+        })),
+        ...project.expenseClaims.map((c) => ({
+          id: c.id,
+          title: c.title,
+          category: c.category,
+          amount: Number(c.amount),
+          currency: c.currency,
+          billable: true,
+          expenseDate: toIsoDate(c.expenseDate),
+          source: "CLAIM" as const,
+          status: c.status,
+        })),
+      ].sort((a, b) => b.expenseDate.localeCompare(a.expenseDate)),
     members: memberships.map((m) => ({
       id: m.user.id,
       name: m.user.name,

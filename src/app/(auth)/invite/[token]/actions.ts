@@ -28,6 +28,7 @@ export async function acceptExistingUserInviteAction(
 const joinSchema = z.object({
   token: z.string().min(1),
   name: z.string().trim().min(2, "Full name must be at least 2 characters.").max(100),
+  email: z.string().trim().email("Please enter a valid email address.").optional(),
   password: z.string().min(8, "Password must be at least 8 characters.").max(128),
 });
 
@@ -40,14 +41,19 @@ export async function registerAndAcceptInviteAction(
       throw new ValidationError(parsed.error.issues[0]?.message ?? "Invalid details.");
     }
 
-    const { token, name, password } = parsed.data;
+    const { token, name, email: inputEmail, password } = parsed.data;
     const invitation = await lookupInvitationByToken(token);
     if (!invitation) {
       throw new ValidationError("This invitation is invalid or has expired.");
     }
 
+    const targetEmail = (invitation.email ?? inputEmail ?? "").trim().toLowerCase();
+    if (!targetEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
+      throw new ValidationError("Please enter a valid email address.");
+    }
+
     const existing = await db.user.findUnique({
-      where: { email: invitation.email },
+      where: { email: targetEmail },
       select: { id: true },
     });
     if (existing) {
@@ -58,7 +64,7 @@ export async function registerAndAcceptInviteAction(
     const user = await db.user.create({
       data: {
         name,
-        email: invitation.email,
+        email: targetEmail,
         passwordHash,
         emailVerifiedAt: new Date(),
       },

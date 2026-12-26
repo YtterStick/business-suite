@@ -55,10 +55,12 @@ export interface TeamMemberDTO {
 
 export interface PendingInvitationDTO {
   id: string;
-  email: string;
+  email: string | null;
   role: MembershipRole;
   userType: UserType;
   portalProfile: PortalProfile;
+  isReusable: boolean;
+  useCount: number;
   expiresAt: string;
   invitedByName: string | null;
 }
@@ -266,6 +268,8 @@ export async function listOrganizationTeam(ctx: TenantContext): Promise<Organiza
       role: inv.role,
       userType: inv.userType,
       portalProfile: inv.portalProfile,
+      isReusable: inv.isReusable,
+      useCount: inv.useCount,
       expiresAt: inv.expiresAt.toISOString(),
       invitedByName: inv.invitedBy?.name ?? null,
     })),
@@ -393,8 +397,114 @@ export async function createInvitation(
   return {
     invitationId: invitation.id,
     invitePath: `/invite/${rawToken}`,
-    email: invitation.email,
+    email: invitation.email ?? email,
     role: invitation.role,
+  };
+}
+
+export async function createShareableInviteLink(
+  ctx: TenantContext,
+  input: {
+    role: MembershipRole;
+    userType: UserType;
+    portalProfile: PortalProfile;
+    assignedProjectId?: string | null;
+  },
+): Promise<{ invitationId: string; invitePath: string; role: MembershipRole }> {
+  authorize(ctx, "org.members.manage");
+
+  const isClientInvite =
+    input.userType === UserType.CLIENT || input.portalProfile === PortalProfile.CLIENT;
+  const effectiveRole = isClientInvite ? MembershipRole.MEMBER : input.role;
+  const effectiveUserType = isClientInvite ? UserType.CLIENT : UserType.PORTAL;
+  const effectiveProfile = isClientInvite ? PortalProfile.CLIENT : input.portalProfile;
+
+  if (effectiveRole === MembershipRole.OWNER || effectiveProfile === PortalProfile.PORTAL_OWNER) {
+    if (ctx.role !== MembershipRole.OWNER) {
+      throw new ForbiddenError("Only an Administrator can create an Administrator invite link.");
+    }
+    if (
+      effectiveProfile === PortalProfile.PORTAL_OWNER &&
+      effectiveRole !== MembershipRole.OWNER
+    ) {
+      throw new ValidationError("Portal Owner profile requires the Administrator role.");
+    }
+  }
+
+  const rawToken = randomBytes(24).toString("base64url");
+  const tokenHash = hashInviteToken(rawToken);
+  const expiresAt = addDays(new Date(), 7);
+
+  const invitation = await db.$transaction(async (tx) => {
+    const inv = await tx.invitation.create({
+      data: {
+        organizationId: ctx.organization.id,
+        email: null,
+        role: effectiveRole,
+        userType: effectiveUserType,
+        portalProfile: effectiveProfile,
+        assignedProjectId: input.assignedProjectId || null,
+        isReusable: true,
+        tokenHash,
+        invitedById: ctx.user.id,
+        expiresAt,
+      },
+      select: { id: true, role: true },
+    });
+
+    await recordAudit(tx, {
+      organizationId: ctx.organization.id,
+      actorId: ctx.user.id,
+      entityType: "Invitation",
+      entityId: inv.id,
+      action: "org.member_invited",
+      metadata: {
+        shareableLink: true,
+        role: inv.role,
+        userType: effectiveUserType,
+        portalProfile: effectiveProfile,
+      },
+    });
+
+    return inv;
+  });
+
+  return {
+    invitationId: invitation.id,
+    invitePath: `/invite/${rawToken}`,
+    role: invitation.role,
+  };
+}
+
+export async function regenerateInvitationLink(
+  ctx: TenantContext,
+  invitationId: string,
+): Promise<{ invitePath: string; email: string | null; isReusable: boolean }> {
+  authorize(ctx, "org.members.manage");
+  const existing = await db.invitation.findFirst({
+    where: { id: invitationId, organizationId: ctx.organization.id, acceptedAt: null },
+    select: { id: true, email: true, role: true, isReusable: true },
+  });
+  if (!existing) {
+    throw new NotFoundError("Pending invitation not found.");
+  }
+  if (existing.role === MembershipRole.OWNER && ctx.role !== MembershipRole.OWNER) {
+    throw new ForbiddenError("Only an Administrator can manage Administrator invitations.");
+  }
+
+  const rawToken = randomBytes(24).toString("base64url");
+  const tokenHash = hashInviteToken(rawToken);
+  const expiresAt = addDays(new Date(), 7);
+
+  await db.invitation.update({
+    where: { id: existing.id },
+    data: { tokenHash, expiresAt },
+  });
+
+  return {
+    invitePath: `/invite/${rawToken}`,
+    email: existing.email,
+    isReusable: existing.isReusable,
   };
 }
 
@@ -736,6 +846,8 @@ export async function lookupInvitationByToken(rawToken: string) {
       userType: true,
       portalProfile: true,
       assignedProjectId: true,
+      isReusable: true,
+      useCount: true,
       expiresAt: true,
       acceptedAt: true,
       organization: { select: { id: true, name: true, slug: true } },
@@ -743,7 +855,11 @@ export async function lookupInvitationByToken(rawToken: string) {
     },
   });
 
-  if (!invitation || invitation.acceptedAt || invitation.expiresAt.getTime() <= Date.now()) {
+  if (
+    !invitation ||
+    (!invitation.isReusable && invitation.acceptedAt) ||
+    invitation.expiresAt.getTime() <= Date.now()
+  ) {
     return null;
   }
 
@@ -759,7 +875,10 @@ export async function acceptInvitationForUser(
     throw new NotFoundError("This invitation is invalid or has expired.");
   }
 
-  if (invitation.email.toLowerCase() !== user.email.toLowerCase()) {
+  if (
+    invitation.email !== null &&
+    invitation.email.toLowerCase() !== user.email.toLowerCase()
+  ) {
     throw new ForbiddenError(
       `This invitation was sent to ${invitation.email}. Please sign in with that email address.`,
     );
@@ -802,7 +921,7 @@ export async function acceptInvitationForUser(
             organizationId: invitation.organization.id,
             projectId: proj.id,
             assigneeId: user.id,
-            title: `Join project kickoff (${invitation.email})`,
+            title: `Join project kickoff (${invitation.email ?? user.email})`,
             status: TaskStatus.TODO,
             priority: TaskPriority.MEDIUM,
             position: 1024,
@@ -813,7 +932,9 @@ export async function acceptInvitationForUser(
 
     await tx.invitation.update({
       where: { id: invitation.id },
-      data: { acceptedAt: new Date() },
+      data: invitation.isReusable
+        ? { useCount: { increment: 1 } }
+        : { acceptedAt: new Date() },
     });
 
     await tx.user.update({

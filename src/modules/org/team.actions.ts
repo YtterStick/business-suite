@@ -10,7 +10,9 @@ import {
   assignMemberToProject,
   createBatchInvitations,
   createInvitation,
+  createShareableInviteLink,
   createTeamGroup,
+  regenerateInvitationLink,
   removeMemberFromOrg,
   revokeInvitation,
   sendQuickChatNote,
@@ -202,6 +204,42 @@ export async function revokeInvitationAction(input: {
     await revokeInvitation(ctx, input.invitationId);
     revalidatePath(`/${input.orgSlug}/projects/users`);
     return null;
+  });
+}
+
+const shareableInviteSchema = z.object({
+  orgSlug: z.string().min(1),
+  role: z.nativeEnum(MembershipRole).default(MembershipRole.MEMBER),
+  userType: z.nativeEnum(UserType).default(UserType.PORTAL),
+  portalProfile: z.nativeEnum(PortalProfile).default(PortalProfile.STANDARD),
+  assignedProjectId: z.string().nullable().optional(),
+});
+
+export async function createShareableInviteLinkAction(
+  rawInput: z.input<typeof shareableInviteSchema>,
+): Promise<ActionResult<{ invitationId: string; invitePath: string; role: MembershipRole }>> {
+  return runAction(async () => {
+    const parsed = shareableInviteSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      throw new ValidationError(parsed.error.issues[0]?.message ?? "Invalid invite link config.");
+    }
+    const { orgSlug, ...input } = parsed.data;
+    const ctx = await assertTenant(orgSlug);
+    const res = await createShareableInviteLink(ctx, input);
+    revalidatePath(`/${orgSlug}/projects/users`);
+    return res;
+  });
+}
+
+export async function regenerateInvitationLinkAction(input: {
+  orgSlug: string;
+  invitationId: string;
+}): Promise<ActionResult<{ invitePath: string; email: string | null; isReusable: boolean }>> {
+  return runAction(async () => {
+    const ctx = await assertTenant(input.orgSlug);
+    const res = await regenerateInvitationLink(ctx, input.invitationId);
+    revalidatePath(`/${input.orgSlug}/projects/users`);
+    return res;
   });
 }
 

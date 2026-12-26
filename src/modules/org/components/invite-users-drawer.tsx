@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import type { MembershipRole, PortalProfile, UserType } from "@prisma/client";
-import { Check, Copy, FileSpreadsheet, Loader2, Upload, UserPlus, X } from "lucide-react";
+import { Check, Copy, FileSpreadsheet, Link2, Loader2, Mail, Upload, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -24,7 +24,11 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { inviteBatchAction } from "@/modules/org/team.actions";
+import { cn } from "@/lib/utils";
+import {
+  createShareableInviteLinkAction,
+  inviteBatchAction,
+} from "@/modules/org/team.actions";
 
 interface InviteUsersDrawerProps {
   open: boolean;
@@ -45,6 +49,7 @@ export function InviteUsersDrawer({
   defaultUserType = "PORTAL",
   isOwner = false,
 }: InviteUsersDrawerProps) {
+  const [inviteMode, setInviteMode] = React.useState<"link" | "email">("link");
   const [emails, setEmails] = React.useState<string[]>([]);
   const [emailDraft, setEmailDraft] = React.useState("");
   const [userType, setUserType] = React.useState<UserType>(defaultUserType);
@@ -53,6 +58,7 @@ export function InviteUsersDrawer({
     defaultUserType === "CLIENT" ? "CLIENT" : "STANDARD",
   );
   const [assignedProjectId, setAssignedProjectId] = React.useState("");
+  const [shareableLink, setShareableLink] = React.useState<string | null>(null);
   const [createdLinks, setCreatedLinks] = React.useState<
     Array<{ email: string; invitePath: string }>
   >([]);
@@ -61,8 +67,10 @@ export function InviteUsersDrawer({
 
   React.useEffect(() => {
     if (open) {
+      setInviteMode("link");
       setEmails([]);
       setEmailDraft("");
+      setShareableLink(null);
       setCreatedLinks([]);
       setUserType(defaultUserType);
       setRole("MEMBER");
@@ -94,8 +102,39 @@ export function InviteUsersDrawer({
     }
   };
 
+  const handleGenerateShareableLink = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    startTransition(async () => {
+      const res = await createShareableInviteLinkAction({
+        orgSlug,
+        role,
+        userType,
+        portalProfile,
+        assignedProjectId: assignedProjectId || null,
+      });
+      if (!res.ok) {
+        toast.error(res.error.message);
+        return;
+      }
+      const fullUrl = `${window.location.origin}${res.data.invitePath}`;
+      setShareableLink(fullUrl);
+      try {
+        await navigator.clipboard.writeText(fullUrl);
+        setCopiedEmail("__shareable__");
+        toast.success("Shareable 7-day invite link created and copied!");
+        setTimeout(() => setCopiedEmail(null), 2000);
+      } catch {
+        toast.success("Shareable 7-day invite link created!");
+      }
+    });
+  };
+
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (inviteMode === "link") {
+      handleGenerateShareableLink(event);
+      return;
+    }
     const pendingList = [...emails];
     if (emailDraft.trim()) {
       const extra = emailDraft
@@ -131,7 +170,7 @@ export function InviteUsersDrawer({
 
       if (res.data.skipped.length > 0) {
         toast.warning(
-          `${res.data.skipped.length} email(s) skipped: ${res.data.skipped[0]?.reason}`,
+          `${res.data.skipped.length} ${res.data.skipped.length === 1 ? "email" : "emails"} skipped: ${res.data.skipped[0]?.reason}`,
         );
       }
 
@@ -139,7 +178,9 @@ export function InviteUsersDrawer({
         setCreatedLinks(res.data.created);
         setEmails([]);
         setEmailDraft("");
-        toast.success(`Created ${res.data.created.length} invitation(s)`);
+        toast.success(
+          `Created ${res.data.created.length} ${res.data.created.length === 1 ? "invitation" : "invitations"}`,
+        );
       }
     });
   };
@@ -165,7 +206,54 @@ export function InviteUsersDrawer({
           </SheetDescription>
         </SheetHeader>
 
-        {createdLinks.length > 0 ? (
+        {shareableLink ? (
+          <div className="space-y-4 px-4 py-5">
+            <div className="space-y-1">
+              <p className="text-sm font-semibold">Shareable 7-Day Invite Link</p>
+              <p className="text-xs text-muted-foreground">
+                Anyone with this link can sign up or sign in to join{" "}
+                <span className="font-medium text-foreground">{orgName}</span>. You can also copy
+                or revoke it anytime from the Pending Invitations view.
+              </p>
+            </div>
+            <div className="flex items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3">
+              <p className="min-w-0 truncate font-mono text-xs text-foreground">
+                {shareableLink}
+              </p>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(shareableLink);
+                  setCopiedEmail("__shareable__");
+                  toast.success("Invite link copied to clipboard");
+                  setTimeout(() => setCopiedEmail(null), 2000);
+                }}
+              >
+                {copiedEmail === "__shareable__" ? (
+                  <Check className="size-3.5 text-emerald-600" />
+                ) : (
+                  <Copy className="size-3.5" />
+                )}
+                Copy
+              </Button>
+            </div>
+            <SheetFooter className="flex-row justify-between border-t pt-4 sm:justify-between">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setShareableLink(null)}
+              >
+                Create Another
+              </Button>
+              <Button type="button" onClick={() => onOpenChange(false)}>
+                Done
+              </Button>
+            </SheetFooter>
+          </div>
+        ) : createdLinks.length > 0 ? (
           <div className="space-y-4 px-4 py-5">
             <p className="text-sm font-semibold">Shareable 7-Day Invite Links</p>
             <div className="space-y-2.5">
@@ -204,52 +292,89 @@ export function InviteUsersDrawer({
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-5 px-4 py-5">
-            <div className="space-y-1.5">
-              <Label htmlFor="invite-email-tags">Email IDs (press Enter or comma)</Label>
-              <div className="flex min-h-12 flex-wrap items-center gap-1.5 rounded-md border border-input bg-background px-2.5 py-2 text-sm shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
-                {emails.map((item) => (
-                  <Badge key={item} variant="secondary" className="gap-1 pr-1 text-xs">
-                    <span>{item}</span>
-                    <button
-                      type="button"
-                      onClick={() => setEmails((prev) => prev.filter((e) => e !== item))}
-                      className="rounded-full p-0.5 hover:bg-foreground/10"
-                    >
-                      <X className="size-3" />
-                    </button>
-                  </Badge>
-                ))}
-                <input
-                  id="invite-email-tags"
-                  type="text"
-                  value={emailDraft}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (val.includes(",")) {
-                      const parts = val.split(",");
-                      const tail = parts.pop() ?? "";
-                      commitEmails(parts.join(","));
-                      setEmailDraft(tail);
-                    } else {
-                      setEmailDraft(val);
-                    }
-                  }}
-                  onKeyDown={handleKeyDown}
-                  onBlur={() => {
-                    if (emailDraft.trim()) {
-                      commitEmails(emailDraft);
-                      setEmailDraft("");
-                    }
-                  }}
-                  placeholder={
-                    emails.length === 0
-                      ? "teammate@company.com, client@partner.com"
-                      : "Add another email..."
-                  }
-                  className="min-w-36 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-                />
-              </div>
+            {/* Mode Switcher: Open Shareable Link vs. Email-Locked Invite */}
+            <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+              <button
+                type="button"
+                onClick={() => setInviteMode("link")}
+                className={cn(
+                  "flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition",
+                  inviteMode === "link"
+                    ? "bg-background text-foreground shadow-2xs"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Link2 className="size-3.5" />
+                Get Invite Link
+              </button>
+              <button
+                type="button"
+                onClick={() => setInviteMode("email")}
+                className={cn(
+                  "flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition",
+                  inviteMode === "email"
+                    ? "bg-background text-foreground shadow-2xs"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Mail className="size-3.5" />
+                Invite by Email
+              </button>
             </div>
+
+            {inviteMode === "link" ? (
+              <div className="rounded-lg border border-primary/20 bg-primary/5 px-3.5 py-3 text-xs text-muted-foreground">
+                Generates a reusable 7-day link that <strong className="text-foreground">anyone</strong>{" "}
+                with the URL can use to sign up or sign in and join {orgName} with the role below.
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <Label htmlFor="invite-email-tags">Email IDs (press Enter or comma)</Label>
+                <div className="flex min-h-12 flex-wrap items-center gap-1.5 rounded-md border border-input bg-background px-2.5 py-2 text-sm shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
+                  {emails.map((item) => (
+                    <Badge key={item} variant="secondary" className="gap-1 pr-1 text-xs">
+                      <span>{item}</span>
+                      <button
+                        type="button"
+                        onClick={() => setEmails((prev) => prev.filter((e) => e !== item))}
+                        className="rounded-full p-0.5 hover:bg-foreground/10"
+                      >
+                        <X className="size-3" />
+                      </button>
+                    </Badge>
+                  ))}
+                  <input
+                    id="invite-email-tags"
+                    type="text"
+                    value={emailDraft}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val.includes(",")) {
+                        const parts = val.split(",");
+                        const tail = parts.pop() ?? "";
+                        commitEmails(parts.join(","));
+                        setEmailDraft(tail);
+                      } else {
+                        setEmailDraft(val);
+                      }
+                    }}
+                    onKeyDown={handleKeyDown}
+                    onBlur={() => {
+                      if (emailDraft.trim()) {
+                        commitEmails(emailDraft);
+                        setEmailDraft("");
+                      }
+                    }}
+                    placeholder={
+                      emails.length === 0
+                        ? "teammate@company.com, client@partner.com"
+                        : "Add another email..."
+                    }
+                    className="min-w-36 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+                  />
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
@@ -344,7 +469,7 @@ export function InviteUsersDrawer({
               </Button>
               <Button type="submit" disabled={isPending}>
                 {isPending && <Loader2 className="size-4 animate-spin" />}
-                Send Invite(s)
+                {inviteMode === "link" ? "Get Invite Link" : "Create Invite Link(s)"}
               </Button>
             </SheetFooter>
           </form>

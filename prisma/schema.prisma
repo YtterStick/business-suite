@@ -203,18 +203,20 @@ model TeamMember {
 }
 
 model Invitation {
-  id             String         @id @default(cuid())
-  organizationId String
-  email          String
-  role           MembershipRole @default(MEMBER)
+  id                String         @id @default(cuid())
+  organizationId    String
+  email             String?
+  role              MembershipRole @default(MEMBER)
   userType          UserType       @default(PORTAL)
   portalProfile     PortalProfile  @default(STANDARD)
   assignedProjectId String?
+  isReusable        Boolean        @default(false)
+  useCount          Int            @default(0)
   tokenHash         String         @unique
-  invitedById    String?
-  expiresAt      DateTime
-  acceptedAt     DateTime?
-  createdAt      DateTime       @default(now())
+  invitedById       String?
+  expiresAt         DateTime
+  acceptedAt        DateTime?
+  createdAt         DateTime       @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   invitedBy    User?        @relation("InvitationInviter", fields: [invitedById], references: [id], onDelete: SetNull)
