@@ -28,7 +28,9 @@ import { cn } from "@/lib/utils";
 import {
   createShareableInviteLinkAction,
   inviteBatchAction,
+  regenerateInvitationLinkAction,
 } from "@/modules/org/team.actions";
+import type { PendingInvitationDTO } from "@/modules/org/team.service";
 
 interface InviteUsersDrawerProps {
   open: boolean;
@@ -36,6 +38,7 @@ interface InviteUsersDrawerProps {
   orgSlug: string;
   orgName: string;
   projects: Array<{ id: string; name: string }>;
+  pendingInvitations?: PendingInvitationDTO[];
   defaultUserType?: UserType;
   isOwner?: boolean;
 }
@@ -46,6 +49,7 @@ export function InviteUsersDrawer({
   orgSlug,
   orgName,
   projects,
+  pendingInvitations = [],
   defaultUserType = "PORTAL",
   isOwner = false,
 }: InviteUsersDrawerProps) {
@@ -284,7 +288,15 @@ export function InviteUsersDrawer({
                 </div>
               ))}
             </div>
-            <SheetFooter className="border-t pt-4">
+            <SheetFooter className="flex-row justify-between border-t pt-4 sm:justify-between">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setCreatedLinks([])}
+              >
+                ← Back
+              </Button>
               <Button type="button" onClick={() => onOpenChange(false)}>
                 Done
               </Button>
@@ -472,6 +484,78 @@ export function InviteUsersDrawer({
                 {inviteMode === "link" ? "Get Invite Link" : "Create Invite Link(s)"}
               </Button>
             </SheetFooter>
+
+            {pendingInvitations.length > 0 && (
+              <div className="space-y-2 border-t pt-4">
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                  Active Pending Invites ({pendingInvitations.length})
+                </p>
+                <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
+                  {pendingInvitations.map((inv) => (
+                    <div
+                      key={inv.id}
+                      className="flex items-center justify-between gap-2 rounded-md border bg-muted/25 px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-medium">
+                          {inv.email ?? "Anyone with link"}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          {inv.role === "OWNER"
+                            ? "Administrator"
+                            : inv.role === "ADMIN"
+                              ? "Manager"
+                              : inv.userType === "CLIENT"
+                                ? "Client"
+                                : "Employee"}
+                          {inv.isReusable
+                            ? ` · ${inv.useCount} ${inv.useCount === 1 ? "use" : "uses"}`
+                            : ""}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        disabled={isPending}
+                        onClick={() => {
+                          startTransition(async () => {
+                            const res = await regenerateInvitationLinkAction({
+                              orgSlug,
+                              invitationId: inv.id,
+                            });
+                            if (!res.ok) {
+                              toast.error(res.error.message);
+                              return;
+                            }
+                            const fullUrl = `${window.location.origin}${res.data.invitePath}`;
+                            try {
+                              await navigator.clipboard.writeText(fullUrl);
+                              setCopiedEmail(inv.id);
+                              toast.success(
+                                inv.email
+                                  ? `Copied invite link for ${inv.email}`
+                                  : "Copied shareable invite link",
+                              );
+                              setTimeout(() => setCopiedEmail(null), 2000);
+                            } catch {
+                              toast.success(`Invite link: ${fullUrl}`);
+                            }
+                          });
+                        }}
+                      >
+                        {copiedEmail === inv.id ? (
+                          <Check className="size-3 text-emerald-600" />
+                        ) : (
+                          <Copy className="size-3" />
+                        )}
+                        Copy Link
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </form>
         )}
       </SheetContent>

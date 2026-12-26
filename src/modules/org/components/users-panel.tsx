@@ -686,6 +686,23 @@ export function UsersPanel({
               className="h-8 pl-8 text-xs"
             />
           </div>
+
+          {(activeTab === "portal" || activeTab === "client") &&
+            team.invitations.some((inv) => inv.userType === targetUserType) && (
+              <Button
+                type="button"
+                size="sm"
+                variant={isInvitedView ? "secondary" : "outline"}
+                onClick={() => setStatusFilter(isInvitedView ? "active" : "invited")}
+                className="h-8 gap-1.5 px-2.5 text-xs"
+              >
+                <Mail className="size-3.5" />
+                <span>Pending Invites</span>
+                <Badge variant="secondary" className="h-4 px-1.5 text-[10px] tabular-nums">
+                  {team.invitations.filter((inv) => inv.userType === targetUserType).length}
+                </Badge>
+              </Button>
+            )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -1710,6 +1727,7 @@ export function UsersPanel({
         orgSlug={orgSlug}
         orgName={orgName}
         projects={team.projects}
+        pendingInvitations={team.invitations}
         defaultUserType={inviteUserType}
         isOwner={isOwner}
       />
