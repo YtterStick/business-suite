@@ -7,6 +7,7 @@ import Link from "next/link";
 import {
   acceptExistingUserInviteAction,
   registerAndAcceptInviteAction,
+  signOutAndStayOnInviteAction,
 } from "@/app/(auth)/invite/[token]/actions";
 import { AuthDivider, GoogleAuthButton } from "@/components/brand/google-auth-button";
 import { TactiqLoader, TactiqMark, TactiqSpinner } from "@/components/brand/tactiq-logo";
@@ -75,6 +76,13 @@ export function InviteAcceptanceCard({
     });
   };
 
+  const handleSignOutToSwitch = () => {
+    setError(null);
+    startTransition(async () => {
+      await signOutAndStayOnInviteAction(token);
+    });
+  };
+
   return (
     <>
       {isBusy && (
@@ -111,18 +119,35 @@ export function InviteAcceptanceCard({
                 Accept &amp; Open {organizationName}
               </Button>
             </div>
+          ) : signedInEmail && invitedEmail ? (
+            <div className="space-y-4">
+              <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3.5 text-center text-xs text-destructive">
+                <p className="font-semibold">This invitation is not for your account</p>
+                <p className="mt-1 text-muted-foreground">
+                  You are signed in as{" "}
+                  <span className="font-medium text-foreground">{signedInEmail}</span>, but this
+                  invite link is restricted to{" "}
+                  <span className="font-medium text-foreground">{invitedEmail}</span>.
+                </p>
+              </div>
+              <Button
+                type="button"
+                className="w-full"
+                disabled={isBusy}
+                onClick={handleSignOutToSwitch}
+              >
+                {isPending && <TactiqSpinner className="size-4" />}
+                Sign out &amp; switch to {invitedEmail}
+              </Button>
+              <Button asChild type="button" variant="outline" className="w-full">
+                <Link href="/login">Go to my workspace</Link>
+              </Button>
+            </div>
           ) : (
             <div className="space-y-4">
-              {signedInEmail && invitedEmail && (
-                <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
-                  You are currently signed in as{" "}
-                  <span className="font-medium">{signedInEmail}</span>. This invitation is for{" "}
-                  <span className="font-medium">{invitedEmail}</span>.
-                </div>
-              )}
-
               <GoogleAuthButton
                 mode="login"
+                inviteToken={token}
                 label="Continue with Google to Join"
                 onLoadingChange={setGoogleLoading}
               />

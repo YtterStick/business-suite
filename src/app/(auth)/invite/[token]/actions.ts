@@ -10,7 +10,12 @@ import { ValidationError } from "@/lib/errors";
 import { acceptInvitationForUser, lookupInvitationByToken } from "@/modules/org/team.service";
 import { runAction } from "@/server/action";
 import { hashPassword } from "@/server/auth/password";
-import { createSession, getSession } from "@/server/auth/session";
+import { createSession, destroySession, getSession } from "@/server/auth/session";
+
+export async function signOutAndStayOnInviteAction(token: string): Promise<void> {
+  await destroySession();
+  redirect(`/invite/${encodeURIComponent(token)}`);
+}
 
 export async function acceptExistingUserInviteAction(
   token: string,

@@ -53,10 +53,12 @@ function GoogleGlyph({ className }: { className?: string }) {
 export function GoogleAuthButton({
   mode,
   label = "Continue with Google",
+  inviteToken,
   onLoadingChange,
 }: {
   mode: "login" | "signup";
   label?: string;
+  inviteToken?: string;
   onLoadingChange?: (loading: boolean) => void;
 }) {
   const [loading, setLoading] = React.useState(false);
@@ -71,9 +73,13 @@ export function GoogleAuthButton({
     return () => window.removeEventListener("pageshow", reset);
   }, [onLoadingChange]);
 
+  const authHref = inviteToken
+    ? `/api/auth/google?mode=${mode}&inviteToken=${encodeURIComponent(inviteToken)}`
+    : `/api/auth/google?mode=${mode}`;
+
   return (
     <a
-      href={`/api/auth/google?mode=${mode}`}
+      href={authHref}
       onClick={() => {
         setLoading(true);
         onLoadingChange?.(true);

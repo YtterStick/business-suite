@@ -5,6 +5,7 @@ const OAUTH_COOKIE = "tq_google_oauth";
 
 export async function GET(req: NextRequest) {
   const mode = req.nextUrl.searchParams.get("mode") === "signup" ? "signup" : "login";
+  const inviteToken = req.nextUrl.searchParams.get("inviteToken")?.trim() || undefined;
   const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
   const origin = (process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin).replace(/\/+$/, "");
@@ -33,7 +34,10 @@ export async function GET(req: NextRequest) {
     `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`,
   );
 
-  response.cookies.set(OAUTH_COOKIE, JSON.stringify({ state, codeVerifier, mode }), {
+  response.cookies.set(
+    OAUTH_COOKIE,
+    JSON.stringify({ state, codeVerifier, mode, ...(inviteToken ? { inviteToken } : {}) }),
+    {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",

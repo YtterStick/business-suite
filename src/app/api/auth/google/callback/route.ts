@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
 import { db } from "@/lib/db";
+import { acceptInvitationForUser, lookupInvitationByToken } from "@/modules/org/team.service";
 import { recordAudit } from "@/server/audit";
 import { createSession } from "@/server/auth/session";
 import { listUserOrganizations } from "@/server/tenancy";
@@ -13,6 +14,7 @@ interface OAuthCookiePayload {
   state: string;
   codeVerifier: string;
   mode: "login" | "signup";
+  inviteToken?: string;
 }
 
 interface GoogleTokenResponse {
@@ -237,15 +239,38 @@ export async function GET(req: NextRequest) {
       });
     }
 
+    const sessionMeta = {
+      userAgent: req.headers.get("user-agent"),
+      ipAddress: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+    };
+
+    if (parsedCookie.inviteToken) {
+      const inviteToken = parsedCookie.inviteToken;
+      const targetInvite = await lookupInvitationByToken(inviteToken);
+      cookieStore.delete(OAUTH_COOKIE);
+      await createSession(userId, sessionMeta);
+
+      if (!targetInvite) {
+        return NextResponse.redirect(new URL(`/invite/${encodeURIComponent(inviteToken)}`, origin));
+      }
+
+      if (
+        targetInvite.email !== null &&
+        targetInvite.email.toLowerCase() !== email.toLowerCase()
+      ) {
+        return NextResponse.redirect(new URL(`/invite/${encodeURIComponent(inviteToken)}`, origin));
+      }
+
+      const { orgSlug } = await acceptInvitationForUser(inviteToken, { id: userId, email });
+      return NextResponse.redirect(new URL(`/${orgSlug}/home`, origin));
+    }
+
     const orgs = await listUserOrganizations(userId);
     const preferred = orgs.find((o) => o.id === lastActiveOrgId) ?? orgs[0];
     const redirectPath = preferred ? `/${preferred.slug}/projects` : "/onboarding";
 
     cookieStore.delete(OAUTH_COOKIE);
-    await createSession(userId, {
-      userAgent: req.headers.get("user-agent"),
-      ipAddress: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
-    });
+    await createSession(userId, sessionMeta);
 
     return NextResponse.redirect(new URL(redirectPath, origin));
   } catch {
